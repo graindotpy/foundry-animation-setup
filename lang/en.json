@@ -1,0 +1,39 @@
+{
+  "GSAS": {
+    "Menu": "Set up missing animations",
+    "Title": "Animation setup",
+    "Confirm": {
+      "Intro": "{count} of {name}'s actions have no animation yet. Automated Animations' window opens for each one in turn; close it to move on to the next.",
+      "Hint": "Already animated actions are skipped: ones you've set up or switched off in Automated Animations, and ones its Global Automatic Recognition matches by name.",
+      "Start": "Start",
+      "Cancel": "Cancel"
+    },
+    "Panel": {
+      "Progress": "{n} of {total}",
+      "Hint": "Pick an animation in the Automated Animations window, then close it (or press Next).",
+      "UpNext": "Up next",
+      "Next": "Next",
+      "Finish": "Finish",
+      "Stop": "Stop"
+    },
+    "Done": {
+      "Nothing": "All of {name}'s actions already have an animation.",
+      "Finished": "Animation setup finished: {done} of {visited} actions now have an animation; {left} still have none.",
+      "Stopped": "Animation setup stopped: {done} of {visited} actions now have an animation; {left} still have none."
+    },
+    "Warn": {
+      "NoAA": "Animation setup needs the Automated Animations module to be active.",
+      "Running": "An animation setup is already running.",
+      "WindowOpen": "Close the open Automated Animations window first.",
+      "NoControl": "Couldn't find Automated Animations' button for this item, so the setup stopped. Is Automated Animations up to date?",
+      "NoWindow": "Automated Animations' window didn't open for {name}, so the setup stopped.",
+      "Failed": "Animation setup stopped with an error: {error}"
+    },
+    "Settings": {
+      "includeAutorec": {
+        "Name": "Include actions Automatic Recognition already animates",
+        "Hint": "Off: actions that Automated Animations' Global Automatic Recognition matches by name are skipped, since they already animate. On: they're included too, so you can give them their own animation."
+      }
+    }
+  }
+}
