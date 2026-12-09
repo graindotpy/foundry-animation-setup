@@ -179,7 +179,7 @@ async function runWalkthrough(actor, items) {
 class WalkthroughPanel extends foundry.applications.api.ApplicationV2 {
   constructor(state) {
     super({});
-    this.state = state;
+    this.walk = state;
   }
 
   static DEFAULT_OPTIONS = {
@@ -194,7 +194,7 @@ class WalkthroughPanel extends foundry.applications.api.ApplicationV2 {
   };
 
   async _renderHTML() {
-    const { items, index, actor } = this.state;
+    const { items, index, actor } = this.walk;
     const item = items[index];
     const upNext = items.slice(index + 1, index + 4).map(i => `<li>${esc(i.name)}</li>`)
       .join("");
@@ -219,7 +219,7 @@ class WalkthroughPanel extends foundry.applications.api.ApplicationV2 {
   /** Closing the panel by hand stops the walkthrough after the current window. */
   _onClose(options) {
     super._onClose?.(options);
-    if ( running === this.state ) this.state.stopped = true;
+    if ( running === this.walk ) this.walk.stopped = true;
   }
 
   static async #onNext() {
@@ -228,7 +228,7 @@ class WalkthroughPanel extends foundry.applications.api.ApplicationV2 {
 
   /** Stop after this item: AA's window stays open so you can finish it. */
   static async #onStop() {
-    this.state.stopped = true;
+    this.walk.stopped = true;
     await this.close();
   }
 }
