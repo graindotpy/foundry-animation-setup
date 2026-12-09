@@ -5,13 +5,13 @@
  *   node tests/live/run-live.mjs [instance=as1]
  *
  * Creates the instance on first use (a copy of the test world, with the FoundryKeeper module removed so
- * nothing talks to LegendKeeper), installs Automated Animations, Sequencer and socketlib into that instance only
+ * nothing talks to LegendKeeper), installs Automated Animations, Sequencer, socketlib and JB2A (free) into that instance only
  * (from the zips in TEST_MODULES), links this checkout in as the grainserver-animation-setup module, holds the
  * instance's test lock, runs the checks in a headless Chrome as GM user claude2, then stops the server again.
  *
  * Env: FK_LIVE_HOME, FOUNDRY_USER (default claude2), HEADED=1, KEEP_UP=1 (leave the server running),
  *      SHOTS (screenshot folder, default <FK_LIVE_HOME>/animation-shots),
- *      TEST_MODULES (folder with autoanimations-*.zip, sequencer-*.zip, socketlib-*.zip;
+ *      TEST_MODULES (folder with autoanimations-*.zip, sequencer-*.zip, socketlib-*.zip, JB2A_DnD5e-*.zip;
  *      default <FK_LIVE_HOME>/animation-test-modules).
  */
 import { spawnSync } from "node:child_process";
@@ -46,7 +46,8 @@ const fkLink = join(INST, "Data/modules/foundrykeeper");
 try { if (lstatSync(fkLink)) rmSync(fkLink, { recursive: false, force: true }); } catch {}
 link(MODULE_DIR, join(INST, "Data/modules/grainserver-animation-setup"));
 // Test-only copies of the animation modules, inside this instance's own Data folder.
-for ( const id of ["autoanimations", "sequencer", "socketlib"] ) {
+// JB2A's free module is needed for AA's animation menus to open.
+for ( const id of ["autoanimations", "sequencer", "socketlib", "JB2A_DnD5e"] ) {
   const dir = join(INST, "Data/modules", id);
   if ( existsSync(join(dir, "module.json")) ) continue;
   const zip = readdirSync(ZIPS).find(f => f.startsWith(`${id}-`) && f.endsWith(".zip"));
@@ -99,8 +100,13 @@ try {
   const errors = [];
   let phase = "login";
   page.on("pageerror", e => errors.push(`[${phase}] ${e.stack ?? e}`));
+  const consoleLog = [];
   page.on("console", m => {
+    consoleLog.push(`[${phase}] ${m.type()}: ${m.text()}`);
     if ( (m.type() === "error") && /grainserver-animation-setup|animation-setup/i.test(m.text()) ) errors.push(m.text());
+  });
+  process.on("exit", () => {
+    if ( results.some(r => !r.ok) ) console.log(`\nBrowser console (last 40):\n${consoleLog.slice(-40).join("\n")}`);
   });
 
   const login = async () => {
@@ -112,7 +118,7 @@ try {
   await login();
 
   const MOD = "grainserver-animation-setup";
-  const WANT = { [MOD]: true, autoanimations: true, sequencer: true, socketlib: true, foundrykeeper: false };
+  const WANT = { [MOD]: true, autoanimations: true, sequencer: true, socketlib: true, JB2A_DnD5e: true, foundrykeeper: false };
   const needsReload = await page.evaluate(async WANT => {
     const conf = foundry.utils.deepClone(game.settings.get("core", "moduleConfiguration"));
     if ( Object.entries(WANT).every(([k, v]) => !!conf[k] === v) ) return false;
@@ -178,7 +184,7 @@ try {
   await page.waitForTimeout(500);
   const entry = page.locator(`${sheetSel} .controls-dropdown li.header-control[data-action=grainserverAnimationSetup] button`);
   await entry.waitFor({ timeout: 5000 });
-  check("'Set up missing animations' is in the sheet's ... menu", (await entry.innerText()).includes("Set up missing animations"));
+  check("'Set up missing animations' is in the sheet's ... menu", /set up missing animations/i.test(await entry.innerText()));
   await page.screenshot({ path: join(SHOTS, "1-sheet-menu.png") });
 
   phase = "confirm";
