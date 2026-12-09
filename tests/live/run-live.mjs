@@ -89,6 +89,7 @@ process.on("SIGINT", () => process.exit(130));
 
 // 3. Run.
 const results = [];
+let diag = "";
 const check = (name, ok, detail = "") => {
   results.push({ name, ok });
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  ${detail}` : ""}`);
@@ -113,7 +114,10 @@ try {
     if ( (m.type() === "error") && /grainserver-animation-setup|animation-setup/i.test(m.text()) ) errors.push(m.text());
   });
   process.on("exit", () => {
-    if ( results.some(r => !r.ok) ) console.log(`\nBrowser console (last 40):\n${consoleLog.slice(-40).join("\n")}`);
+    if ( !results.some(r => !r.ok) ) return;
+    console.log(`\nBrowser console (last 40):\n${consoleLog.slice(-40).join("\n")}`);
+    if ( errors.length ) console.log(`\nPage errors:\n${errors.join("\n")}`);
+    if ( diag ) console.log(`\nDiagnostics: ${diag}`);
   });
 
   const login = async () => {
@@ -207,7 +211,30 @@ try {
   phase = "walk";
   const aa = page.locator("#AA-item-settings");
   const panel = page.locator("#grainserver-animation-setup-panel");
-  await aa.waitFor({ timeout: 10000 });
+  try { await aa.waitFor({ timeout: 10000 }); }
+  catch (e) {
+    diag = await page.evaluate(async MOD => {
+      const item = game.actors.getName("AS Fighter").items.getName("Qqq Weird Spell");
+      const out = {
+        windows: Object.values(ui.windows).map(w => `${w.constructor.name}#${w.id}`),
+        appsV2: [...(foundry.applications.instances?.keys?.() ?? [])],
+        panel: !!document.getElementById("grainserver-animation-setup-panel"),
+        notes: [...document.querySelectorAll("#notifications .notification")].map(n => n.innerText)
+      };
+      try {
+        const sheet = item.sheet;
+        out.sheetClass = sheet?.constructor?.name;
+        out.controls = [...sheet._headerControlButtons()].map(c => `${c.action ?? ""}|${c.class ?? ""}|${c.icon ?? ""}|${typeof c.onClick}`);
+      } catch (err) { out.controlsError = String(err?.stack ?? err); }
+      try { out.opened = await game.modules.get(MOD).api.openAnimationWindow(item); }
+      catch (err) { out.openError = String(err?.stack ?? err); }
+      await new Promise(r => setTimeout(r, 2000));
+      out.aaAfter = !!document.getElementById("AA-item-settings");
+      out.windowsAfter = Object.values(ui.windows).map(w => `${w.constructor.name}#${w.id}`);
+      return JSON.stringify(out, null, 1);
+    }, MOD).catch(err => `diagnostics failed: ${err.message}`);
+    throw e;
+  }
   await panel.waitFor({ timeout: 5000 });
   const p1 = await panel.innerText();
   check("AA's window opens for the first action, panel says 1 of 2", /1 of 2/.test(p1) && p1.includes("Qqq Weird Spell"), p1.replace(/\s+/g, " "));

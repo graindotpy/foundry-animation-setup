@@ -26,7 +26,8 @@
       "Running": "An animation setup is already running.",
       "WindowOpen": "Close the open Automated Animations window first.",
       "NoControl": "Couldn't find Automated Animations' button for this item, so the setup stopped. Is Automated Animations up to date?",
-      "NoWindow": "Automated Animations' window didn't open for {name}, so the setup stopped."
+      "NoWindow": "Automated Animations' window didn't open for {name}, so the setup stopped.",
+      "Failed": "Animation setup stopped with an error: {error}"
     },
     "Settings": {
       "includeAutorec": {

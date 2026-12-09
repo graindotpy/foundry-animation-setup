@@ -128,7 +128,12 @@ export async function startWalkthrough(actor) {
     rejectClose: false
   });
   if ( !go ) return;
-  await runWalkthrough(actor, items);
+  try {
+    return await runWalkthrough(actor, items);
+  } catch (err) {
+    console.error(`${MODULE_ID} |`, err);
+    ui.notifications.error(L("Warn.Failed", { error: err.message }));
+  }
 }
 
 async function runWalkthrough(actor, items) {
