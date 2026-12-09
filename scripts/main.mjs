@@ -128,6 +128,9 @@ export async function startWalkthrough(actor) {
     rejectClose: false
   });
   if ( !go ) return;
+  // Another walkthrough may have started while this confirmation was open.
+  if ( running ) return ui.notifications.warn(L("Warn.Running"));
+  if ( aaWindowElement() ) return ui.notifications.warn(L("Warn.WindowOpen"));
   try {
     return await runWalkthrough(actor, items);
   } catch (err) {
