@@ -173,7 +173,9 @@ try {
   const sheetSel = ".application.sheet.actor";
   await page.waitForSelector(sheetSel, { timeout: 20000 });
   await page.waitForTimeout(800);
-  await page.click(`${sheetSel} button[data-action=toggleControls]`);
+  // Open the header's ... dropdown (clicking the button can race the sheet's first render).
+  await page.evaluate(() => game.actors.getName("AS Fighter").sheet.toggleControls(true));
+  await page.waitForTimeout(500);
   const entry = page.locator(`${sheetSel} .controls-dropdown li.header-control[data-action=grainserverAnimationSetup] button`);
   await entry.waitFor({ timeout: 5000 });
   check("'Set up missing animations' is in the sheet's ... menu", (await entry.innerText()).includes("Set up missing animations"));
