@@ -1,0 +1,12 @@
+.gsas-dialog .gsas-list { max-height: 300px; overflow-y: auto; list-style: none; padding: 0; margin: 0.5rem 0; }
+.gsas-dialog .gsas-list li { display: flex; align-items: center; gap: 0.5rem; padding: 2px 0; }
+.gsas-dialog .gsas-list img, .gsas-panel .gsas-current img { width: 24px; height: 24px; border: none; flex: none; }
+.gsas-panel .window-content { gap: 0.4rem; }
+.gsas-panel p { margin: 0; }
+.gsas-panel .gsas-actor { font-weight: bold; }
+.gsas-panel .gsas-progress { opacity: 0.8; }
+.gsas-panel .gsas-current { display: flex; align-items: center; gap: 0.5rem; font-size: 1.1em; }
+.gsas-panel .gsas-next { margin: 0; padding-left: 1.2rem; opacity: 0.8; }
+.gsas-panel .gsas-next-label { font-size: 0.9em; opacity: 0.8; }
+.gsas-panel .gsas-buttons { display: flex; gap: 0.5rem; margin-top: 0.3rem; }
+.gsas-panel .gsas-buttons button { flex: 1; }
