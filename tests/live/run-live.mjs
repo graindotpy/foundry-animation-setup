@@ -5,13 +5,13 @@
  *   node tests/live/run-live.mjs [instance=as1]
  *
  * Creates the instance on first use (a copy of the test world, with the FoundryKeeper module removed so
- * nothing talks to LegendKeeper), installs Automated Animations, Sequencer, socketlib and JB2A (free) into that instance only
+ * nothing talks to LegendKeeper), installs Automated Animations, Sequencer, socketlib and JB2A (or a stand-in with only its id) into that instance only
  * (from the zips in TEST_MODULES), links this checkout in as the grainserver-animation-setup module, holds the
  * instance's test lock, runs the checks in a headless Chrome as GM user claude2, then stops the server again.
  *
  * Env: FK_LIVE_HOME, FOUNDRY_USER (default claude2), HEADED=1, KEEP_UP=1 (leave the server running),
  *      SHOTS (screenshot folder, default <FK_LIVE_HOME>/animation-shots),
- *      TEST_MODULES (folder with autoanimations-*.zip, sequencer-*.zip, socketlib-*.zip, JB2A_DnD5e-*.zip;
+ *      TEST_MODULES (folder with autoanimations-*.zip, sequencer-*.zip, socketlib-*.zip, optional JB2A_DnD5e-*.zip;
  *      default <FK_LIVE_HOME>/animation-test-modules).
  */
 import { spawnSync } from "node:child_process";
@@ -46,10 +46,17 @@ const fkLink = join(INST, "Data/modules/foundrykeeper");
 try { if (lstatSync(fkLink)) rmSync(fkLink, { recursive: false, force: true }); } catch {}
 link(MODULE_DIR, join(INST, "Data/modules/grainserver-animation-setup"));
 // Test-only copies of the animation modules, inside this instance's own Data folder.
-// JB2A's free module is needed for AA's animation menus to open.
 for ( const id of ["autoanimations", "sequencer", "socketlib", "JB2A_DnD5e"] ) {
   const dir = join(INST, "Data/modules", id);
   if ( existsSync(join(dir, "module.json")) ) continue;
+  // AA won't build its animation menus without a JB2A module. The real free module is 1.7 GB and the test never
+  // plays an animation, so without a JB2A_DnD5e-*.zip use a stand-in that only has JB2A's module id.
+  if ( (id === "JB2A_DnD5e") && !readdirSync(ZIPS).some(f => f.startsWith(`${id}-`) && f.endsWith(".zip")) ) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "module.json"), JSON.stringify({ id, title: "JB2A stand-in (live test only)", version: "0.9.5",
+      compatibility: { minimum: "13", verified: "13" } }, null, 2));
+    continue;
+  }
   const zip = readdirSync(ZIPS).find(f => f.startsWith(`${id}-`) && f.endsWith(".zip"));
   if ( !zip ) throw new Error(`no ${id}-*.zip in ${ZIPS}`);
   mkdirSync(dir, { recursive: true });

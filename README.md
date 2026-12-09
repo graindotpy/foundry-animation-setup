@@ -41,5 +41,5 @@ Every merge to `main` publishes a release.
 
 - `npm test` runs the rule tests in Node.
 - `node tests/live/run-live.mjs [instance=as1]` runs the live test on a private Foundry instance from
-  FoundryKeeper's `fk-live` tool (see that script's header). It installs AA, Sequencer, socketlib and JB2A (free) into that
+  FoundryKeeper's `fk-live` tool (see that script's header). It installs AA, Sequencer, socketlib and a JB2A stand-in into that
   instance only.
