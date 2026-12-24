@@ -11,6 +11,7 @@
     "Panel": {
       "Progress": "{n} of {total}",
       "Hint": "Pick an animation in the Automated Animations window, then close it (or press Next).",
+      "HintSave": "Pick an animation in the Automated Animations window and press Save there, then close it (or press Next).",
       "UpNext": "Up next",
       "Next": "Next",
       "Finish": "Finish",

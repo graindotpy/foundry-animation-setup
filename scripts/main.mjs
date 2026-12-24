@@ -1,7 +1,6 @@
-import { MODULE_ID, AA_ID, AUTOREC_MENUS, sortMenus, animationStatus, itemsToSetUp } from "./rules.mjs";
+import { MODULE_ID, AA_ID, AA8_FLAG_VERSION, AUTOREC_MENUS, sortMenus, animationStatus, itemsToSetUp, isAAWindow }
+  from "./rules.mjs";
 
-/** The id of Automated Animations' item animation window (one at a time). */
-const AA_WINDOW_ID = "AA-item-settings";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const L = (key, data) => data ? game.i18n.format(`GSAS.${key}`, data) : game.i18n.localize(`GSAS.${key}`);
 
@@ -37,6 +36,15 @@ function aaActive() {
   return !!game.modules.get(AA_ID)?.active;
 }
 
+/** AA 8's own function for opening an item's window; AA 6 has none. AA 8 also has a Save button in that window. */
+function aaOpenMenu() {
+  const open = globalThis.AutomatedAnimations?.openAnimationMenu;
+  return (typeof open === "function") ? open : null;
+}
+
+/** The oldest item flags the installed AA still reads. */
+const minFlagVersion = () => aaOpenMenu() ? AA8_FLAG_VERSION : 0;
+
 function aaSetting(key, fallback) {
   try { return game.settings.get(AA_ID, key); } catch { return fallback; }
 }
@@ -61,32 +69,57 @@ function autorecMenus() {
 /** The actor's usable items that AA would not animate. */
 export function findItems(actor, { includeAutorec } = {}) {
   includeAutorec ??= game.settings.get(MODULE_ID, "includeAutorec");
-  return itemsToSetUp(actor.items.contents, { menus: autorecMenus(), includeAutorec });
+  return itemsToSetUp(actor.items.contents, { menus: autorecMenus(), includeAutorec, minVersion: minFlagVersion() });
 }
 
 /* -------------------------------------------- */
 /*  Opening AA's window                         */
 /* -------------------------------------------- */
 
-const aaWindowElement = () => document.getElementById(AA_WINDOW_ID);
-const aaWindowApp = () => Object.values(ui.windows).find(w => w.id === AA_WINDOW_ID)
-  ?? foundry.applications.instances?.get?.(AA_WINDOW_ID);
+/**
+ * AA's open item window, or undefined. Looks in Foundry's lists of open applications before the page, because
+ * Foundry v14 can move a window out into a browser window of its own, where it is still open but no longer in this page.
+ * @param {string|null} [id]  Only the window with this id; any AA item window when left out.
+ * @returns {{close: Function}|undefined}
+ */
+function aaWindow(id = null) {
+  const apps = [...(foundry.applications.instances?.values() ?? []), ...Object.values(ui.windows ?? {})];
+  const app = apps.find(a => isAAWindow(a.id, id));
+  if ( app ) return app;
+  const element = [...document.querySelectorAll("[id^=AA-item-settings]")].find(e => isAAWindow(e.id, id));
+  return element && {
+    close: async () => element.querySelector(".header-button.close, [data-action=close]")?.click()
+  };
+}
 
 /**
- * Open Automated Animations' animation window for an item. AA has no public API for this, so take the
- * "Automated Animations" control AA adds to the item sheet's header and run it, without rendering the sheet.
- * @returns {Promise<boolean>} Whether AA's control was found.
+ * Open Automated Animations' animation window for an item. AA 8 has a function for this. AA 6 has none, so take the
+ * "Automated Animations" control it adds to the item sheet's header and run it, without rendering the sheet.
+ * @returns {Promise<{id: string|null}|null>}  The window's id where AA gives it, or null if there was no way to open it.
  */
-export async function openAnimationWindow(item) {
+async function openAAWindow(item) {
+  const openMenu = aaOpenMenu();
+  if ( openMenu ) {
+    const app = await openMenu(item);
+    return { id: app?.id ?? null };
+  }
   const sheet = item.sheet;
   let controls = [];
   try {
     if ( typeof sheet?._headerControlButtons === "function" ) controls = [...sheet._headerControlButtons()];
   } catch (err) { console.warn(`${MODULE_ID} | could not read the item sheet's header controls`, err); }
   const control = controls.find(c => (c.class === "aaItemSettings") || /fa-biohazard/.test(c.icon ?? ""));
-  if ( typeof control?.onClick !== "function" ) return false;
+  if ( typeof control?.onClick !== "function" ) return null;
   await control.onClick.call(sheet, new PointerEvent("click"));
-  return true;
+  return { id: null };
+}
+
+/**
+ * Open Automated Animations' animation window for an item.
+ * @returns {Promise<boolean>} Whether there was a way to open it.
+ */
+export async function openAnimationWindow(item) {
+  return !!await openAAWindow(item);
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -112,7 +145,7 @@ export async function startWalkthrough(actor) {
     running.panel?.bringToFront?.();
     return ui.notifications.warn(L("Warn.Running"));
   }
-  if ( aaWindowElement() ) return ui.notifications.warn(L("Warn.WindowOpen"));
+  if ( aaWindow() ) return ui.notifications.warn(L("Warn.WindowOpen"));
   const items = findItems(actor);
   if ( !items.length ) return ui.notifications.info(L("Done.Nothing", { name: actor.name }));
 
@@ -130,7 +163,7 @@ export async function startWalkthrough(actor) {
   if ( !go ) return;
   // Another walkthrough may have started while this confirmation was open.
   if ( running ) return ui.notifications.warn(L("Warn.Running"));
-  if ( aaWindowElement() ) return ui.notifications.warn(L("Warn.WindowOpen"));
+  if ( aaWindow() ) return ui.notifications.warn(L("Warn.WindowOpen"));
   try {
     return await runWalkthrough(actor, items);
   } catch (err) {
@@ -140,7 +173,7 @@ export async function startWalkthrough(actor) {
 }
 
 async function runWalkthrough(actor, items) {
-  const state = running = { stopped: false, index: 0, items, actor, panel: null };
+  const state = running = { stopped: false, index: 0, items, actor, panel: null, windowId: null };
   state.panel = new WalkthroughPanel(state);
   let skipped = 0;
   try {
@@ -149,21 +182,22 @@ async function runWalkthrough(actor, items) {
       const item = items[state.index];
       if ( !actor.items.has(item.id) ) { skipped++; continue; }
       await state.panel.render({ force: true });
-      const opened = await openAnimationWindow(item);
+      const opened = await openAAWindow(item);
       if ( !opened ) {
         ui.notifications.error(L("Warn.NoControl"));
         state.stopped = true;
         break;
       }
+      state.windowId = opened.id;
       // Wait for AA's window to appear, then for the GM to close it.
-      const shown = await waitFor(() => aaWindowElement(), { timeout: 10000, stop: () => state.stopped });
+      const shown = await waitFor(() => aaWindow(opened.id), { timeout: 10000, stop: () => state.stopped });
       if ( !shown ) {
         if ( !state.stopped ) ui.notifications.error(L("Warn.NoWindow", { name: item.name }));
         state.stopped = true;
         break;
       }
-      await waitFor(() => !aaWindowElement(), { stop: () => state.stopped });
-      // AA saves as you go; give the last update a moment to land.
+      await waitFor(() => !aaWindow(opened.id), { stop: () => state.stopped });
+      // Give AA's last update a moment to land.
       await sleep(300);
     }
   } finally {
@@ -171,7 +205,7 @@ async function runWalkthrough(actor, items) {
     await state.panel.close({ animate: false }).catch(() => {});
   }
   const visited = items.slice(0, state.index).filter(i => actor.items.has(i.id));
-  const done = visited.filter(i => animationStatus(actor.items.get(i.id), { menus: null }).status !== "none").length;
+  const done = visited.filter(i => animationStatus(actor.items.get(i.id), { minVersion: minFlagVersion() }).status !== "none").length;
   const left = findItems(actor).length;
   ui.notifications.info(L(state.stopped ? "Done.Stopped" : "Done.Finished",
     { done, visited: visited.length, left, name: actor.name }));
@@ -206,7 +240,7 @@ class WalkthroughPanel extends foundry.applications.api.ApplicationV2 {
       <p class="gsas-actor">${esc(actor.name)}</p>
       <p class="gsas-progress">${L("Panel.Progress", { n: index + 1, total: items.length })}</p>
       ${item ? `<div class="gsas-current"><img src="${esc(item.img)}" alt=""><strong>${esc(item.name)}</strong></div>` : ""}
-      <p class="hint">${L("Panel.Hint")}</p>
+      <p class="hint">${L(aaOpenMenu() ? "Panel.HintSave" : "Panel.Hint")}</p>
       ${upNext ? `<p class="gsas-next-label">${L("Panel.UpNext")}</p><ul class="gsas-next">${upNext}</ul>` : ""}
       <div class="gsas-buttons">
         <button type="button" data-action="next"><i class="fa-solid fa-forward"></i> ${L(index + 1 < items.length ? "Panel.Next" : "Panel.Finish")}</button>
@@ -226,7 +260,11 @@ class WalkthroughPanel extends foundry.applications.api.ApplicationV2 {
   }
 
   static async #onNext() {
-    await closeAAWindow();
+    // AA 8 asks before it drops unsaved changes; don't ask twice while that question is open.
+    if ( this.closingAA ) return;
+    this.closingAA = true;
+    try { await aaWindow(this.walk.windowId)?.close(); }
+    finally { this.closingAA = false; }
   }
 
   /** Stop after this item: AA's window stays open so you can finish it. */
@@ -234,10 +272,4 @@ class WalkthroughPanel extends foundry.applications.api.ApplicationV2 {
     this.walk.stopped = true;
     await this.close();
   }
-}
-
-async function closeAAWindow() {
-  const app = aaWindowApp();
-  if ( app?.close ) await app.close();
-  else aaWindowElement()?.querySelector(".header-button.close, [data-action=close]")?.click();
 }

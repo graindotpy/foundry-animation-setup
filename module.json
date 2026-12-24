@@ -2,15 +2,15 @@
   "id": "grainserver-animation-setup",
   "title": "[Grainserver] Animation Setup",
   "description": "Adds \"Set up missing animations\" to the actor sheet's menu: it finds the actor's actions with no Automated Animations animation and opens Automated Animations' window for each one in turn.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "authors": [{ "name": "graindotpy" }],
-  "compatibility": { "minimum": "13", "verified": "13.351", "maximum": "13" },
+  "compatibility": { "minimum": "13", "verified": "14.371", "maximum": "14" },
   "relationships": {
     "systems": [
-      { "id": "dnd5e", "type": "system", "compatibility": { "minimum": "5.0.0", "verified": "5.3.3" } }
+      { "id": "dnd5e", "type": "system", "compatibility": { "minimum": "5.0.0", "verified": "6.1.2" } }
     ],
     "requires": [
-      { "id": "autoanimations", "type": "module", "compatibility": { "minimum": "6.0.0" } }
+      { "id": "autoanimations", "type": "module", "compatibility": { "minimum": "6.0.0", "verified": "8.0.10" } }
     ]
   },
   "esmodules": ["scripts/main.mjs"],
