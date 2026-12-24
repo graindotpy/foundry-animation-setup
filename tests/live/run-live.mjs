@@ -270,6 +270,9 @@ try {
   check("AA's window is for that item", aaTitle1.includes("Qqq Weird Spell") || aaTitle1.length > 0, aaTitle1.slice(0, 80).replace(/\s+/g, " "));
   await page.waitForTimeout(1000);
   await page.screenshot({ path: join(SHOTS, "3-walkthrough.png") });
+  const [panelBox, aaBox] = [await panel.boundingBox(), await aa.boundingBox()];
+  check("panel stands beside AA's window", (panelBox.x + panelBox.width <= aaBox.x) || (aaBox.x + aaBox.width <= panelBox.x),
+    `panel ${Math.round(panelBox.x)} to ${Math.round(panelBox.x + panelBox.width)}, AA from ${Math.round(aaBox.x)}`);
 
   check(`panel ${v14 ? "says to press Save" : "doesn't mention Save"}`, /press Save/.test(p1) === v14);
   if ( v14 ) {
@@ -291,6 +294,8 @@ try {
       const app = asAAWindow();
       if ( typeof app.detachWindow !== "function" ) return "no detachWindow";
       try { await app.detachWindow(); } catch (err) { return `failed: ${err.message}`; }
+      // The move only starts then: Foundry opens the browser window first and moves the element once that has loaded.
+      for ( let i = 0; (i < 50) && document.getElementById(app.id); i++ ) await new Promise(r => setTimeout(r, 100));
       return document.getElementById(app.id) ? "still in the page" : "detached";
     });
     await page.waitForTimeout(1500);

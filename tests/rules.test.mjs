@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rinse, sortMenus, autorecMatch, activitiesOf, isUsable, ownSetting, animationStatus, itemsToSetUp, isAAWindow }
+import { rinse, sortMenus, autorecMatch, activitiesOf, isUsable, ownSetting, animationStatus, itemsToSetUp, isAAWindow,
+  panelLeft }
   from "../scripts/rules.mjs";
 
 const act = (name = "", flags) => ({ name, ...(flags ? { flags: { autoanimations: flags } } : {}) });
@@ -73,6 +74,16 @@ test("recognises AA's item window", () => {
   assert.equal(isAAWindow(undefined), false);
   assert.equal(isAAWindow("AA-item-settings-Item-a", "AA-item-settings-Item-a"), true);
   assert.equal(isAAWindow("AA-item-settings-Item-b", "AA-item-settings-Item-a"), false, "another item's window");
+});
+
+test("puts the panel beside AA's window", () => {
+  const panel = { left: 120, width: 300 };
+  assert.equal(panelLeft(panel, { left: 530, width: 860 }), 120, "wide screen: already beside it");
+  assert.equal(panelLeft(panel, { left: 370, width: 860 }), 60, "1600 px: moves left");
+  assert.equal(panelLeft(panel, { left: 210, width: 860 }), 10, "small screen: as far as it goes");
+  assert.equal(panelLeft({ left: 900, width: 300 }, { left: 20, width: 860 }), 900, "to the right of it");
+  assert.equal(panelLeft(panel, undefined), 120);
+  assert.equal(panelLeft(panel, { left: null, width: 860 }), 120, "window not placed yet");
 });
 
 test("works out an item's animation status", () => {

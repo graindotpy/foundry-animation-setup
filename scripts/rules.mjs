@@ -26,6 +26,19 @@ export function isAAWindow(id, wanted = null) {
   return (id === AA_WINDOW_ID) || String(id ?? "").startsWith(`${AA_WINDOW_ID}-`);
 }
 
+/**
+ * Where to put the panel's left edge so it stands beside AA's window instead of under it: unchanged when they don't
+ * overlap, otherwise just left of the window, as far as the screen allows.
+ * @param {{left: number, width: number}} panel
+ * @param {{left: number, width: number}} aaWindow
+ */
+export function panelLeft(panel, aaWindow, gap = 10) {
+  const values = [panel?.left, panel?.width, aaWindow?.left, aaWindow?.width];
+  if ( !values.every(Number.isFinite) ) return panel?.left;
+  const apart = (panel.left + panel.width + gap <= aaWindow.left) || (aaWindow.left + aaWindow.width <= panel.left);
+  return apart ? panel.left : Math.max(gap, aaWindow.left - panel.width - gap);
+}
+
 /** Same as AA's rinseName: drop whitespace, lower case. */
 export function rinse(name) {
   return String(name ?? "").replace(/\s+/g, "").toLowerCase();

@@ -1,4 +1,5 @@
-import { MODULE_ID, AA_ID, AA8_FLAG_VERSION, AUTOREC_MENUS, sortMenus, animationStatus, itemsToSetUp, isAAWindow }
+import { MODULE_ID, AA_ID, AA8_FLAG_VERSION, AUTOREC_MENUS, sortMenus, animationStatus, itemsToSetUp, isAAWindow,
+  panelLeft }
   from "./rules.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -173,7 +174,7 @@ export async function startWalkthrough(actor) {
 }
 
 async function runWalkthrough(actor, items) {
-  const state = running = { stopped: false, index: 0, items, actor, panel: null, windowId: null };
+  const state = running = { stopped: false, index: 0, items, actor, panel: null, windowId: null, placed: false };
   state.panel = new WalkthroughPanel(state);
   let skipped = 0;
   try {
@@ -195,6 +196,13 @@ async function runWalkthrough(actor, items) {
         if ( !state.stopped ) ui.notifications.error(L("Warn.NoWindow", { name: item.name }));
         state.stopped = true;
         break;
+      }
+      if ( !state.placed ) {
+        // Only for the first window, so the panel stays where the GM drags it.
+        state.placed = true;
+        const { left } = state.panel.position;
+        const beside = panelLeft(state.panel.position, aaWindow(opened.id)?.position);
+        if ( beside !== left ) state.panel.setPosition({ left: beside });
       }
       await waitFor(() => !aaWindow(opened.id), { stop: () => state.stopped });
       // Give AA's last update a moment to land.
