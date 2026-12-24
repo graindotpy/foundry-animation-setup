@@ -19,7 +19,7 @@ This module finds the ones with nothing set up and hands them to you one after a
 - When a player levels up and gets new spells or features.
 - Any time you want to check that a creature's actions all have animations.
 
-It needs the **Automated Animations** module (with Sequencer and your JB2A module, as usual).
+It needs the **Automated Animations** module (with Sequencer and your JB2A module, as usual). It works on Foundry v13 and v14.
 
 ## How to use it
 
@@ -28,6 +28,7 @@ It needs the **Automated Animations** module (with Sequencer and your JB2A modul
 3. A window lists the actions that have no animation yet. Click **Start**.
 4. Automated Animations' window opens for the first action, and a small **Animation setup** panel shows which one you're on (for example "1 of 5") and what's next.
 5. Pick an animation in Automated Animations' window as you normally would, then close it. The window for the next action opens straight away.
+   - On Foundry v14, press **Save** in that window before you close it. If you forget, Automated Animations asks whether to discard your changes; answer **No** to go back and save them.
    - Don't want an animation for this one? Just close the window (or press **Next** on the panel) to skip it.
 6. When you've been through them all, a message tells you how many now have an animation and how many are still without one.
 
@@ -40,6 +41,8 @@ An action is skipped if:
 - you've already set up an animation for it in Automated Animations (on the item, or on one of its activities);
 - you've switched its animation off in Automated Animations on purpose; or
 - Automated Animations' Global Automatic Recognition already matches its name (for example, "Longsword" matches the "Sword" entry), so it already animates.
+
+On Foundry v14, Automated Animations ignores animations that were set up long ago in a very old version of it. Those actions don't animate any more, so they show up here again.
 
 Items that can't be used, like loot or a backpack, are never included.
 

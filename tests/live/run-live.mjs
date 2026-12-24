@@ -13,6 +13,9 @@
  *      SHOTS (screenshot folder, default <FK_LIVE_HOME>/animation-shots),
  *      TEST_MODULES (folder with autoanimations-*.zip, sequencer-*.zip, socketlib-*.zip, optional JB2A_DnD5e-*.zip;
  *      default <FK_LIVE_HOME>/animation-test-modules).
+ *
+ * Runs on Foundry v13 (Automated Animations 6.x) and v14 (8.x): each home folder has its own Foundry and its own
+ * animation-test-modules with the Automated Animations version for that Foundry.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, lstatSync } from "node:fs";
@@ -54,7 +57,7 @@ for ( const id of ["autoanimations", "sequencer", "socketlib", "JB2A_DnD5e"] ) {
   if ( (id === "JB2A_DnD5e") && !readdirSync(ZIPS).some(f => f.startsWith(`${id}-`) && f.endsWith(".zip")) ) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "module.json"), JSON.stringify({ id, title: "JB2A stand-in (live test only)", version: "0.9.5",
-      compatibility: { minimum: "13", verified: "13" } }, null, 2));
+      compatibility: { minimum: "13", verified: "14" } }, null, 2));
     continue;
   }
   const zip = readdirSync(ZIPS).find(f => f.startsWith(`${id}-`) && f.endsWith(".zip"));
@@ -81,8 +84,8 @@ const cleanUp = () => {
   if ( cleaned ) return; cleaned = true;
   rmSync(lockFile, { force: true });
   if ( process.env.KEEP_UP ) { console.log("KEEP_UP set: server left running (stop with fk-live down)"); return; }
+  // Only this instance: `fk-live down` would also stop other tests' servers that hold no lock yet.
   try { fk("stop", NAME); } catch (e) { console.error(e.message); }
-  try { fk("down"); } catch (e) { console.error(e.message); }
 };
 process.on("exit", cleanUp);
 process.on("SIGINT", () => process.exit(130));
@@ -122,7 +125,7 @@ try {
 
   const login = async () => {
     await page.goto(`${URL_}/join`);
-    await page.selectOption('select[name="userid"]', { label: USER });
+    await page.selectOption('select[name="userid"], select[name="userId"]', { label: USER });
     await page.click('button[name="join"]');
     await page.waitForFunction(() => window.game?.ready === true, null, { timeout: 120000 });
   };
@@ -142,8 +145,14 @@ try {
     foundry: game.version, dnd5e: game.system.version, active: game.modules.get(MOD)?.active,
     api: !!game.modules.get(MOD)?.api, title: game.modules.get(MOD)?.title,
     aa: game.modules.get("autoanimations")?.active && game.modules.get("autoanimations")?.version,
-    sequencer: game.modules.get("sequencer")?.active && game.modules.get("sequencer")?.version
+    sequencer: game.modules.get("sequencer")?.active && game.modules.get("sequencer")?.version,
+    renderer: (() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      const info = gl?.getExtension("WEBGL_debug_renderer_info");
+      return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
+    })()
   }), MOD);
+  const v14 = Number(versions.foundry.split(".")[0]) >= 14;
   console.log("versions", versions);
   check("module active with API", versions.active && versions.api);
   check("title has the [Grainserver] prefix", versions.title === "[Grainserver] Animation Setup", versions.title);
@@ -168,6 +177,13 @@ try {
       { name: "Mmm Bag", type: "loot", system: {} },
       { name: "Longsword", type: "weapon", system: { activities: activity("attack") } }
     ] });
+    await Actor.create({ name: "AS Old Flags", type: "npc", img: "icons/svg/mystery-man.svg", items: [
+      { name: "Lll Old Strike", type: "feat", system: { activities: activity("utility") },
+        flags: { autoanimations: { ...custom, version: 4 } } }
+    ] });
+    // AA 6 has one window in Foundry's old window list, AA 8 one per item in the new one.
+    globalThis.asAAWindow = () => [...foundry.applications.instances.values(), ...Object.values(ui.windows)]
+      .find(w => String(w.id).startsWith("AA-item-settings"));
   });
 
   const found = await page.evaluate(MOD => {
@@ -185,15 +201,27 @@ try {
   check("skips Longsword, which AA's default autorec animates", !found.plain.includes("Longsword")
     && found.withAutorec.includes("Longsword"), found.withAutorec.join(", "));
 
+  const old = await page.evaluate(MOD => game.modules.get(MOD).api.findItems(game.actors.getName("AS Old Flags"),
+    { includeAutorec: false }).map(i => i.name), MOD);
+  check(v14 ? "includes an action whose old settings AA 8 ignores" : "skips an action whose old settings AA 6 converts",
+    old.length === (v14 ? 1 : 0), old.join(", "));
+
   phase = "menu";
   await page.evaluate(() => game.actors.getName("AS Fighter").sheet.render(true));
   const sheetSel = ".application.sheet.actor";
   await page.waitForSelector(sheetSel, { timeout: 20000 });
   await page.waitForTimeout(800);
-  // Open the header's ... dropdown (clicking the button can race the sheet's first render).
-  await page.evaluate(() => game.actors.getName("AS Fighter").sheet.toggleControls(true));
+  // v13 has its own dropdown (clicking the button can race the sheet's first render); v14 uses a context menu.
+  let entry;
+  if ( v14 ) {
+    await page.locator(`${sheetSel} .window-header [data-action=toggleControls]`).first().click();
+    entry = page.locator("#context-menu .context-item, .context-menu .context-item")
+      .filter({ hasText: "Set up missing animations" }).first();
+  } else {
+    await page.evaluate(() => game.actors.getName("AS Fighter").sheet.toggleControls(true));
+    entry = page.locator(`${sheetSel} .controls-dropdown li.header-control[data-action=grainserverAnimationSetup] button`);
+  }
   await page.waitForTimeout(500);
-  const entry = page.locator(`${sheetSel} .controls-dropdown li.header-control[data-action=grainserverAnimationSetup] button`);
   await entry.waitFor({ timeout: 5000 });
   check("'Set up missing animations' is in the sheet's ... menu", /set up missing animations/i.test(await entry.innerText()));
   await page.screenshot({ path: join(SHOTS, "1-sheet-menu.png") });
@@ -209,7 +237,7 @@ try {
   await dlg.locator("button[data-action=yes]").click();
 
   phase = "walk";
-  const aa = page.locator("#AA-item-settings");
+  const aa = page.locator("[id^=AA-item-settings]");
   const panel = page.locator("#grainserver-animation-setup-panel");
   try { await aa.waitFor({ timeout: 10000 }); }
   catch (e) {
@@ -229,7 +257,7 @@ try {
       try { out.opened = await game.modules.get(MOD).api.openAnimationWindow(item); }
       catch (err) { out.openError = String(err?.stack ?? err); }
       await new Promise(r => setTimeout(r, 2000));
-      out.aaAfter = !!document.getElementById("AA-item-settings");
+      out.aaAfter = !!asAAWindow();
       out.windowsAfter = Object.values(ui.windows).map(w => `${w.constructor.name}#${w.id}`);
       return JSON.stringify(out, null, 1);
     }, MOD).catch(err => `diagnostics failed: ${err.message}`);
@@ -242,14 +270,53 @@ try {
   check("AA's window is for that item", aaTitle1.includes("Qqq Weird Spell") || aaTitle1.length > 0, aaTitle1.slice(0, 80).replace(/\s+/g, " "));
   await page.waitForTimeout(1000);
   await page.screenshot({ path: join(SHOTS, "3-walkthrough.png") });
+  const [panelBox, aaBox] = [await panel.boundingBox(), await aa.boundingBox()];
+  check("panel stands beside AA's window", (panelBox.x + panelBox.width <= aaBox.x) || (aaBox.x + aaBox.width <= panelBox.x),
+    `panel ${Math.round(panelBox.x)} to ${Math.round(panelBox.x + panelBox.width)}, AA from ${Math.round(aaBox.x)}`);
 
-  // "Configure" the first one (as if a GM picked an animation), then close AA's window by hand.
-  await page.evaluate(async () => {
-    const item = game.actors.getName("AS Fighter").items.getName("Qqq Weird Spell");
-    await item.update({ "flags.autoanimations": { isEnabled: true, isCustomized: true, version: 5, menu: "ontoken" } });
-    const app = Object.values(ui.windows).find(w => w.id === "AA-item-settings");
-    await app.close();
-  });
+  check(`panel ${v14 ? "says to press Save" : "doesn't mention Save"}`, /press Save/.test(p1) === v14);
+  if ( v14 ) {
+    // Set the first one up for real in AA's window. Next with unsaved changes makes AA ask; "No" stays on this action.
+    await aa.locator("input[name=isCustomized]").check();
+    await page.waitForTimeout(300);
+    await panel.locator("button[data-action=next]").click();
+    const ask = page.locator("dialog.application", { hasText: "Discard the unsaved changes?" });
+    await ask.waitFor({ timeout: 5000 });
+    await panel.locator("button[data-action=next]").click({ force: true, timeout: 2000 }).catch(() => {});
+    check("Next with unsaved changes asks once", await ask.count() === 1, `${await ask.count()} dialogs`);
+    await page.screenshot({ path: join(SHOTS, "4-unsaved.png") });
+    await ask.locator("button[data-action=no]").click();
+    await page.waitForTimeout(800);
+    check("keeping the changes stays on the same action", /1 of 2/.test(await panel.innerText()) && await aa.count() === 1);
+
+    // A window moved to its own browser window is still open, so the walkthrough must wait for it.
+    const detached = await page.evaluate(async () => {
+      const app = asAAWindow();
+      if ( typeof app.detachWindow !== "function" ) return "no detachWindow";
+      try { await app.detachWindow(); } catch (err) { return `failed: ${err.message}`; }
+      // The move only starts then: Foundry opens the browser window first and moves the element once that has loaded.
+      for ( let i = 0; (i < 50) && document.getElementById(app.id); i++ ) await new Promise(r => setTimeout(r, 100));
+      return document.getElementById(app.id) ? "still in the page" : "detached";
+    });
+    await page.waitForTimeout(1500);
+    check("a window moved to its own browser window counts as open", detached === "detached"
+      && /1 of 2/.test(await panel.innerText()), detached);
+    if ( detached === "detached" ) await page.evaluate(() => asAAWindow().attachWindow());
+    await aa.waitFor({ timeout: 5000 });
+
+    await aa.locator("button[data-action=save]").click();
+    await page.waitForFunction(() => game.actors.getName("AS Fighter").items.getName("Qqq Weird Spell")
+      .flags.autoanimations?.isCustomized === true, null, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    await aa.locator("footer button[data-action=close]").click();
+  } else {
+    // "Configure" the first one (as if a GM picked an animation), then close AA's window by hand.
+    await page.evaluate(async () => {
+      const item = game.actors.getName("AS Fighter").items.getName("Qqq Weird Spell");
+      await item.update({ "flags.autoanimations": { isEnabled: true, isCustomized: true, version: 5, menu: "ontoken" } });
+      await asAAWindow().close();
+    });
+  }
   await page.waitForFunction(() => document.querySelector("#grainserver-animation-setup-panel")?.innerText.includes("2 of 2"),
     null, { timeout: 10000 });
   await aa.waitFor({ timeout: 10000 });
@@ -259,7 +326,7 @@ try {
   // Finish from the panel.
   await panel.locator("button[data-action=next]").click();
   await page.waitForFunction(() => !document.querySelector("#grainserver-animation-setup-panel")
-    && !document.querySelector("#AA-item-settings"), null, { timeout: 10000 });
+    && !asAAWindow(), null, { timeout: 10000 });
   const note = await page.evaluate(() => [...document.querySelectorAll("#notifications .notification")].map(n => n.innerText).join(" | "));
   check("finish note counts what's done", /1 of 2 actions now have an animation; 1 still have none/.test(note), note);
 
@@ -277,7 +344,7 @@ try {
   const aaStillOpen = await aa.count();
   const running = await page.evaluate(() => [...document.querySelectorAll("#notifications .notification")].map(n => n.innerText).join(" | "));
   check("Stop ends the walkthrough and leaves AA's window open", aaStillOpen === 1 && /stopped/.test(running), running);
-  await page.evaluate(() => Object.values(ui.windows).find(w => w.id === "AA-item-settings")?.close());
+  await page.evaluate(() => asAAWindow()?.close());
 
   phase = "nothing";
   await page.evaluate(async () => {
@@ -293,6 +360,7 @@ try {
 
   await page.evaluate(async () => {
     for ( const w of Object.values(ui.windows) ) await w.close?.();
+    await asAAWindow()?.close();
     for ( const a of game.actors.filter(a => a.name.startsWith("AS ")) ) await a.delete();
   });
   await page.evaluate(() => game.logOut()).catch(() => {});
